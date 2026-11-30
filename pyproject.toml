@@ -1,0 +1,26 @@
+[project]
+name = "stander"
+version = "0.1.0"
+description = "Stander, a two-servo robot that stands itself back up: a sim-to-real tutorial you can print"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "mujoco>=3.2",
+    "numpy",
+    "torch",
+    # to put the firmware on the board
+    "esptool",
+    "mpremote",
+]
+
+[tool.uv]
+package = false
+
+# CPU-only PyTorch. Training takes a few minutes on a laptop CPU, and the
+# default Linux wheel would pull in several GB of GPU libraries for nothing.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

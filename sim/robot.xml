@@ -1,0 +1,145 @@
+<!--
+  Stander, as the simulator sees it.
+
+  The physics is deliberately plain: boxes for the base, the two forks, the
+  servos and the arm, each carrying the weight of the real thing. The printed
+  parts themselves (meshes/*.stl) are drawn on top; they weigh nothing and
+  touch nothing. Lengths are in metres, weights in kilograms, angles in radians.
+
+  The sizes come from the parts. What a drawing cannot tell you is the mass="..."
+  of each piece and how strong and fast the servos are, so those are the numbers
+  to check against your own robot. `uv run python -m sim.robot` prints the totals.
+-->
+<mujoco model="stander">
+  <compiler angle="radian" autolimits="true" meshdir="meshes"/>
+  <option timestep="0.001" integrator="implicitfast" cone="elliptic" impratio="10"/>
+
+  <default>
+    <!-- Every box, unless it says otherwise: friction 0.6 is printed plastic on a desk.
+         The boxes are hidden under the drawn parts (group 3: tick it under "Group
+         enable" in the viewer to see them). -->
+    <geom friction="0.6 0.005 0.0001" solref="0.005 1" group="3" rgba="0.45 0.55 0.7 1"/>
+    <!-- A box that only carries weight and touches nothing. -->
+    <default class="weight">
+      <geom contype="0" conaffinity="0"/>
+    </default>
+    <!-- A printed part, drawn and nothing more. -->
+    <default class="drawn">
+      <geom contype="0" conaffinity="0" group="1" mass="0" rgba="0.5 0.5 0.5 1"/>
+    </default>
+    <!-- A 9 g hobby servo. These numbers are for 3.7 V; on USB's 5 V it is about half
+         as strong again, and faster. Training covers both.
+           forcerange    stall torque, N*m: 0.1 is about 1 kg*cm
+           damping       stall torque / top speed (0.1 N*m / 7 rad/s), which is what limits its speed
+           kp, kv        how hard it pulls toward the angle it was sent
+           armature      the gear train's inertia, felt at the shaft
+           frictionloss  gear friction, N*m
+           ctrlrange     how far it may be sent each side of centre: 90 degrees -->
+    <default class="servo">
+      <joint damping="0.0142857" armature="0.00015" frictionloss="0.004" range="-1.6008 1.6008"/>
+      <position kp="1.5" kv="0.02" ctrlrange="-1.5708 1.5708" forcerange="-0.1 0.1"/>
+    </default>
+  </default>
+
+  <worldbody>
+    <light pos="0.8 -0.8 2.0" dir="-0.35 0.35 -0.87" cutoff="35" exponent="1"
+           diffuse="0.9 0.9 0.9" specular="0.3 0.3 0.3"/>
+    <geom name="table" type="plane" size="0 0 0.05" material="grid" group="0"/>
+
+    <!-- The base: x runs along it away from the USB end, z is up through the lid. -->
+    <body name="base">
+      <freejoint name="root"/>
+      <geom class="drawn" type="mesh" mesh="tray" material="print_dark"/>
+      <geom class="drawn" type="mesh" mesh="lid" material="print"/>
+      <geom class="drawn" type="mesh" mesh="servo1" material="servo"/>
+      <!-- What touches the table: one box the size of the whole base. It weighs
+           nothing; the weight is in the pieces below, where it really is. -->
+      <geom name="hull" type="box" size="0.042 0.0308 0.0127" pos="0 0 0.0127" mass="0"/>
+      <!-- The printed tray, 26.6 g, as a floor and four walls. -->
+      <geom name="floor" class="weight" type="box" size="0.042 0.0308 0.0006" pos="0 0 0.0006" mass="0.00840753"/>
+      <geom name="wall_front" class="weight" type="box" size="0.001 0.0308 0.0121" pos="0.041 0 0.0133" mass="0.00403695"/>
+      <geom name="wall_usb" class="weight" type="box" size="0.001 0.0308 0.011" pos="-0.041 0 0.0122" mass="0.00366995"/>
+      <geom name="wall_left" class="weight" type="box" size="0.04 0.001 0.0121" pos="0 0.0298 0.0133" mass="0.00524279"/>
+      <geom name="wall_right" class="weight" type="box" size="0.04 0.001 0.0121" pos="0 -0.0298 0.0133" mass="0.00524279"/>
+      <!-- The printed lid, 15.8 g: its flat plate here, its servo pedestal further down. -->
+      <geom name="lid_plate" class="weight" type="box" size="0.041 0.0288 0.0011" pos="-0.001 0 0.0243" mass="0.009954"/>
+      <!-- The microcontroller board, and the sensor with its wires. -->
+      <geom name="board" class="weight" type="box" size="0.02325 0.0115 0.001" pos="-0.01645 -0.017 0.0062" mass="0.006"/>
+      <geom name="wiring" class="weight" type="box" size="0.008 0.01 0.003" pos="0.0305 -0.0162 0.0042" mass="0.006"/>
+      <!-- On top of the lid, turned so that servo 1's shaft lies across the base. -->
+      <frame pos="0 0 0.0254" euler="0 0 1.5708">
+        <geom name="pedestal" type="box" size="0.0093 0.0165 0.01445" pos="-0.0065 0.00525 0.01445" mass="0.005846"/>
+        <geom name="servo1" type="box" size="0.01335 0.01125 0.0061" pos="0.00025 0.00525 0.02" mass="0.01"/>
+      </frame>
+      <!-- Where the gyro and accelerometer sit. -->
+      <site name="imu" pos="0.0305 -0.0162 0.006" size="0.002" rgba="1 0.2 0.2 1"/>
+      <!-- What is in the battery bay. The robot runs from its USB cable, so this is
+           an empty holder: 8 g. With an 18650 cell in it, make it 0.055, then score
+           the policy again and retrain if it has dropped: 47 g low in the base makes
+           it a different robot. -->
+      <body name="battery" pos="0 0.0073 0.0117">
+        <geom name="battery" class="weight" type="box" size="0.039 0.011 0.0105" mass="0.008"/>
+      </body>
+
+      <!-- The yoke: turned by servo 1, carries servo 2. 6.8 g of print and a 10 g servo. -->
+      <body name="yoke" pos="0 0 0.0454" euler="0 0 1.5708">
+        <joint name="servo1" class="servo" axis="1 0 0"/>
+        <geom class="drawn" type="mesh" mesh="yoke" material="accent"/>
+        <geom class="drawn" type="mesh" mesh="servo2" material="servo"/>
+        <geom name="yoke_horn_leg" type="box" size="0.002 0.005 0.0145" pos="0.0161 0 0.0095" mass="0.00110463"/>
+        <geom name="yoke_plain_leg" type="box" size="0.001 0.005 0.0145" pos="-0.0171 0 0.0095" mass="0.000552315"/>
+        <geom name="yoke_floor" type="box" size="0.0181 0.0104 0.0015" pos="0 0.0054 0.0255" mass="0.00215106"/>
+        <geom name="yoke_box" type="box" size="0.019925 0.0093 0.00845" pos="0.001825 0.0065 0.03545" mass="0.002992"/>
+        <geom name="servo2" type="box" size="0.01125 0.01335 0.0061" pos="0.00525 -0.00025 0.035" mass="0.01"/>
+
+        <!-- The arm: turned by servo 2. 6.9 g of print. -->
+        <body name="arm" pos="0 0 0.035">
+          <joint name="servo2" class="servo" axis="0 1 0"/>
+          <geom class="drawn" type="mesh" mesh="arm" material="accent"/>
+          <geom name="arm_horn_leg" type="box" size="0.005 0.002 0.0145" pos="0 -0.0161 0.0095" mass="0.000780345"/>
+          <geom name="arm_plain_leg" type="box" size="0.005 0.001 0.0145" pos="0 0.0171 0.0095" mass="0.000390173"/>
+          <geom name="arm_cross" type="box" size="0.005 0.0181 0.00175" pos="0 0 0.02575" mass="0.000852325"/>
+          <geom name="arm_bar" type="box" size="0.005 0.005 0.03625" pos="0 0 0.06375" mass="0.00487716"/>
+          <geom name="arm_tip" type="cylinder" size="0.005 0.005" pos="0 0 0.1" euler="0 1.5708 0" mass="0"/>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+
+  <!-- Each servo is sent an angle and pulls toward it. -->
+  <actuator>
+    <position name="servo1" class="servo" joint="servo1"/>
+    <position name="servo2" class="servo" joint="servo2"/>
+  </actuator>
+
+  <!-- What the robot's MPU-6050 measures: three numbers each, in this order. -->
+  <sensor>
+    <accelerometer name="accel" site="imu"/>
+    <gyro name="gyro" site="imu"/>
+  </sensor>
+
+  <!-- From here down is only how it looks. -->
+  <asset>
+    <texture type="skybox" builtin="gradient" width="512" height="3072" rgb1="0.78 0.84 0.9" rgb2="0.35 0.42 0.5"/>
+    <texture name="grid" type="2d" builtin="checker" width="256" height="256" rgb1="0.20 0.21 0.23" rgb2="0.16 0.17 0.19"/>
+    <material name="grid" texture="grid" texrepeat="10 10" texuniform="true" reflectance="0.05"/>
+    <material name="print" rgba="0.47 0.56 0.69 1" specular="0.3" shininess="0.3"/>
+    <material name="print_dark" rgba="0.36 0.45 0.58 1" specular="0.3" shininess="0.3"/>
+    <material name="accent" rgba="0.93 0.6 0.2 1" specular="0.3" shininess="0.3"/>
+    <material name="servo" rgba="0.1 0.1 0.12 1" specular="0.6" shininess="0.7"/>
+    <mesh name="tray" file="tray.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="lid" file="lid.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="servo1" file="servo1.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="yoke" file="yoke.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="servo2" file="servo2.stl" scale="0.001 0.001 0.001"/>
+    <mesh name="arm" file="arm.stl" scale="0.001 0.001 0.001"/>
+  </asset>
+  <visual>
+    <global offwidth="1280" offheight="720"/>
+    <headlight ambient="0.55 0.55 0.55" diffuse="0.7 0.7 0.7" specular="0.1 0.1 0.1"/>
+    <map znear="0.01"/>
+    <quality shadowsize="8192" offsamples="8"/>
+    <scale forcewidth="0.02" contactwidth="0.05" contactheight="0.02"/>
+  </visual>
+  <statistic center="0 0 0.07" extent="0.35"/>
+</mujoco>

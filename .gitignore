@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+# training runs land here; only the policy that ships is kept
+out/*
+!out/policy.pt
